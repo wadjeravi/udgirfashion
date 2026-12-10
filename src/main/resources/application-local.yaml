@@ -1,0 +1,20 @@
+# Local development profile.
+# Active by default (see application.yaml). Override with SPRING_PROFILES_ACTIVE.
+spring:
+  datasource:
+    url: jdbc:postgresql://localhost:5432/udgir_fashion_db
+    username: ${DB_USERNAME:udgir_fashion_user}
+    password: ${DB_PASSWORD:UdgirFashion1}
+  jpa:
+    hibernate:
+      ddl-auto: update
+    show-sql: true
+    properties:
+      hibernate:
+        format_sql: true
+  elasticsearch:
+    uris: http://localhost:9200
+
+logging:
+  level:
+    com.texity.udgirfashion: DEBUG
