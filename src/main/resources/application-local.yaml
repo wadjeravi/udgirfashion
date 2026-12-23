@@ -15,8 +15,10 @@ spring:
   flyway:
     enabled: true
     locations: classpath:db/migration
-  elasticsearch:
-    uris: http://localhost:9200
+
+# Local uploads go under /dev so they never mix with production files.
+imagekit:
+  root-folder: /dev
 
 logging:
   level:

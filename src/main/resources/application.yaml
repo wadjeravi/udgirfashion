@@ -3,3 +3,14 @@ spring:
     name: udgirfashion
   profiles:
     active: local
+  servlet:
+    multipart:
+      max-file-size: 10MB
+      max-request-size: 20MB
+
+# ImageKit object storage. Keys come from environment variables; never commit them.
+imagekit:
+  url-endpoint: ${IMAGEKIT_URL_ENDPOINT:}
+  public-key: ${IMAGEKIT_PUBLIC_KEY:}
+  private-key: ${IMAGEKIT_PRIVATE_KEY:}
+  root-folder: ${IMAGEKIT_ROOT_FOLDER:/prod}
