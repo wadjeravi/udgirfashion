@@ -48,10 +48,12 @@ public class ImageKitService {
 
     /**
      * Uploads a file to {rootFolder}/{folder}/{ownerId}. ImageKit adds a unique suffix to the file name.
-     *
+     * This API is specifically for MERCHANT
      * @param ownerId id of the owning row (product id, category id, ...); may be null for no sub-folder
      */
     public UploadResult upload(MultipartFile file, ImageFolder folder, Long ownerId) {
+        // TODO once the entities, repositories are in place need to save the fileId and urls into the respective tables
+        // Such product_images urls into the product table
         requireConfigured();
         if (file == null || file.isEmpty()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "File is empty");
