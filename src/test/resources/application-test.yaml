@@ -1,12 +1,18 @@
+# Tests run against a real PostgreSQL 17 started by EmbeddedPostgresInitializer (no Docker needed).
+# The datasource URL is set by that initializer.
 spring:
-  datasource:
-    url: jdbc:h2:mem:udgirfashion;DB_CLOSE_DELAY=-1;MODE=PostgreSQL
-    driver-class-name: org.h2.Driver
-    username: sa
-    password:
   jpa:
     hibernate:
-      ddl-auto: create-drop
-  # V1__init.sql uses PostgreSQL-only syntax that H2 cannot run.
+      ddl-auto: validate
   flyway:
-    enabled: false
+    enabled: true
+    locations: classpath:db/migration
+
+app:
+  jwt:
+    secret: test-secret-0123456789abcdef0123456789abcdef
+
+imagekit:
+  public-key: test-public
+  private-key: test-private
+  url-endpoint: https://ik.imagekit.io/test

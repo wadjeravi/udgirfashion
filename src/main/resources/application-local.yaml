@@ -1,5 +1,9 @@
 # Local development profile.
 # Active by default (see application.yaml). Override with SPRING_PROFILES_ACTIVE.
+# 8080 is often taken on developer machines (Oracle Database uses it).
+server:
+  port: 8081
+
 spring:
   datasource:
     url: jdbc:postgresql://localhost:5432/udgir_fashion_db
@@ -19,6 +23,14 @@ spring:
 # Local uploads go under /dev so they never mix with production files.
 imagekit:
   root-folder: /dev
+
+app:
+  jwt:
+    # Local-only default. Real environments must set JWT_SECRET.
+    secret: ${JWT_SECRET:local-dev-secret-change-me-0123456789abcdef}
+  # Turns on POST /api/dev/token for testing before OTP login exists. Never enable outside local.
+  dev-tools:
+    enabled: true
 
 logging:
   level:
