@@ -7,6 +7,9 @@ spring:
     multipart:
       max-file-size: 10MB
       max-request-size: 20MB
+  mvc:
+    problemdetails:
+      enabled: true # errors include a readable "detail" message
 
 # ImageKit object storage. Keys come from environment variables; never commit them.
 imagekit:
@@ -14,3 +17,9 @@ imagekit:
   public-key: ${IMAGEKIT_PUBLIC_KEY:}
   private-key: ${IMAGEKIT_PRIVATE_KEY:}
   root-folder: ${IMAGEKIT_ROOT_FOLDER:/prod}
+
+# Login. Secrets come from environment variables; never commit them.
+auth:
+  # The first admin is created at startup if this phone is not in the database yet.
+  admin-phone: ${ADMIN_PHONE:}
+  admin-password: ${ADMIN_PASSWORD:}
