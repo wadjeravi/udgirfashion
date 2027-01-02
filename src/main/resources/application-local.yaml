@@ -1,5 +1,9 @@
 # Local development profile.
 # Active by default (see application.yaml). Override with SPRING_PROFILES_ACTIVE.
+# 8080 is often taken on developer machines (Oracle Database uses it).
+server:
+  port: 8081
+
 spring:
   datasource:
     url: jdbc:postgresql://localhost:5432/udgir_fashion_db
@@ -19,6 +23,12 @@ spring:
 # Local uploads go under /dev so they never mix with production files.
 imagekit:
   root-folder: /dev
+
+# No login yet: local calls run as these users from dev/dev-seed.sql.
+app:
+  local-user:
+    merchant-user-id: 9002
+    admin-user-id: 9001
 
 logging:
   level:
