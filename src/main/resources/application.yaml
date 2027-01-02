@@ -14,10 +14,3 @@ imagekit:
   public-key: ${IMAGEKIT_PUBLIC_KEY:}
   private-key: ${IMAGEKIT_PRIVATE_KEY:}
   root-folder: ${IMAGEKIT_ROOT_FOLDER:/prod}
-
-app:
-  jwt:
-    # Signing key for access tokens: at least 32 characters. Always set JWT_SECRET outside local.
-    secret: ${JWT_SECRET:}
-    issuer: udgirfashion
-    access-token-ttl: 15m

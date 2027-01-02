@@ -2,8 +2,8 @@ package com.texity.udgirfashion.catalog.service;
 
 import com.texity.udgirfashion.catalog.entity.ProductVariant;
 import com.texity.udgirfashion.catalog.repository.ProductVariantRepository;
-import com.texity.udgirfashion.catalog.service.ProductAuditService.ChangeType;
-import com.texity.udgirfashion.catalog.service.ProductAuditService.EntityType;
+import com.texity.udgirfashion.catalog.entity.ProductAudit.ChangeType;
+import com.texity.udgirfashion.catalog.entity.ProductAudit.EntityType;
 import com.texity.udgirfashion.common.exception.BusinessException;
 import com.texity.udgirfashion.common.security.CurrentUser;
 import com.texity.udgirfashion.inventory.service.InventoryService;

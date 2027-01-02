@@ -9,9 +9,8 @@
 --   categories 9100 Clothing > 9101 Kurtas (size chart required)
 --              9200 Beauty   > 9201 Lipstick
 --
--- Then get a token with POST /api/dev/token, for example:
---   {"userId": 9002, "role": "MERCHANT", "merchantId": 9010}
---   {"userId": 9001, "role": "ADMIN"}
+-- Then just call the APIs; there is no login yet. Merchant APIs run as 9002 and admin APIs as 9001
+-- (change them under app.local-user in application-local.yaml).
 -- =============================================================================
 
 INSERT INTO app_user (id, phone, first_name, role) VALUES

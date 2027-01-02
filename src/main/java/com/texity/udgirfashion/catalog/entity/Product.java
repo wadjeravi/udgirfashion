@@ -22,7 +22,7 @@ import java.util.Map;
 
 /**
  * Listing fields (list_price, list_mrp, in_stock, primary_image_key) are read-only here: only
- * ListingRefresher changes them with SQL, so saving a product never overwrites them.
+ * ListingRefresher changes them with update queries, so saving a product never overwrites them.
  */
 @Getter
 @Setter
@@ -89,6 +89,19 @@ public class Product extends AuditedEntity {
 
     @Column(name = "primary_image_key", insertable = false, updatable = false)
     private String primaryImageKey;
+
+    @Column(name = "rating_avg", insertable = false, updatable = false)
+    private BigDecimal ratingAvg;
+
+    @Column(name = "rating_count", insertable = false, updatable = false)
+    private Integer ratingCount;
+
+    @Column(name = "sold_count", insertable = false, updatable = false)
+    private Integer soldCount;
+
+    /** Filled in by PostgreSQL from title and brand; used only in search queries. */
+    @Column(name = "search_vector", insertable = false, updatable = false, columnDefinition = "tsvector")
+    private String searchVector;
 
     @Version
     @Column(nullable = false)

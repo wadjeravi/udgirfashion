@@ -1,6 +1,7 @@
 package com.texity.udgirfashion.catalog.service;
 
-import org.springframework.jdbc.core.simple.JdbcClient;
+import com.texity.udgirfashion.catalog.entity.ProductCategory;
+import com.texity.udgirfashion.catalog.repository.ProductCategoryRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -10,26 +11,24 @@ import java.util.List;
 @Service
 public class ProductCategoryStore {
 
-    private final JdbcClient jdbc;
+    private final ProductCategoryRepository links;
 
-    public ProductCategoryStore(JdbcClient jdbc) {
-        this.jdbc = jdbc;
+    public ProductCategoryStore(ProductCategoryRepository links) {
+        this.links = links;
     }
 
+    /** Removes the categories no longer wanted and adds the new ones. */
     @Transactional
-    public void replace(long productId, List<Long> categoryIds, long actorId) {
-        jdbc.sql("DELETE FROM product_category WHERE product_id = :p").param("p", productId).update();
-        for (Long categoryId : categoryIds) {
-            jdbc.sql("""
-                    INSERT INTO product_category (product_id, category_id, created_by, updated_by)
-                    VALUES (:p, :c, :a, :a)
-                    """).param("p", productId).param("c", categoryId).param("a", actorId).update();
-        }
+    public void replace(long productId, List<Long> categoryIds) {
+        List<ProductCategory> current = links.findByProductIdOrderByCategoryId(productId);
+        List<Long> currentIds = current.stream().map(ProductCategory::getCategoryId).toList();
+        links.deleteAll(current.stream().filter(l -> !categoryIds.contains(l.getCategoryId())).toList());
+        links.saveAll(categoryIds.stream().filter(id -> !currentIds.contains(id))
+                .map(id -> new ProductCategory(productId, id)).toList());
     }
 
     @Transactional(readOnly = true)
     public List<Long> list(long productId) {
-        return jdbc.sql("SELECT category_id FROM product_category WHERE product_id = :p ORDER BY category_id")
-                .param("p", productId).query(Long.class).list();
+        return links.findByProductIdOrderByCategoryId(productId).stream().map(ProductCategory::getCategoryId).toList();
     }
 }

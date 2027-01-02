@@ -2,13 +2,14 @@ package com.texity.udgirfashion.support;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.TestPropertySource;
 
-import java.util.Map;
-
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-/** Starts the app with the "local" profile, where the open chain and the JWT chain must work side by side. */
+/** Starts the app with the "local" profile, where the open chain and the API chain must work side by side. */
 @ActiveProfiles("local")
+@TestPropertySource(properties = {"app.local-user.merchant-user-id=2", "app.local-user.admin-user-id=1"})
 class LocalProfileSecurityIT extends IntegrationTest {
 
     @Test
@@ -20,13 +21,16 @@ class LocalProfileSecurityIT extends IntegrationTest {
     }
 
     @Test
-    void merchantApiStillNeedsAToken() throws Exception {
-        doGet("/api/merchants/me/products", null).andExpect(status().isUnauthorized());
-        doGet("/api/merchants/me/products", merchantA).andExpect(status().isOk());
+    void merchantAndAdminApisWorkWithoutLogin() throws Exception {
+        long id = createProduct(null, kurta());
+        doGet("/api/merchants/me/products/" + id, null).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.merchantId").value((int) MERCHANT_A));
+        doGet("/api/admin/products", null).andExpect(status().isOk());
     }
 
     @Test
-    void devTokenIsAvailable() throws Exception {
-        doPost("/api/dev/token", null, Map.of("userId", 1, "role", "ADMIN")).andExpect(status().isOk());
+    void swaggerHasNoAuthorizeButton() throws Exception {
+        doGet("/v3/api-docs", null).andExpect(jsonPath("$.security").doesNotExist())
+                .andExpect(jsonPath("$.components.securitySchemes").doesNotExist());
     }
 }

@@ -9,8 +9,8 @@ import com.texity.udgirfashion.catalog.repository.ProductImageRepository;
 import com.texity.udgirfashion.catalog.repository.ProductRepository;
 import com.texity.udgirfashion.catalog.repository.ProductVariantRepository;
 import com.texity.udgirfashion.catalog.service.CategoryRules.CategoryContext;
-import com.texity.udgirfashion.catalog.service.ProductAuditService.ChangeType;
-import com.texity.udgirfashion.catalog.service.ProductAuditService.EntityType;
+import com.texity.udgirfashion.catalog.entity.ProductAudit.ChangeType;
+import com.texity.udgirfashion.catalog.entity.ProductAudit.EntityType;
 import com.texity.udgirfashion.common.api.ErrorDetail;
 import com.texity.udgirfashion.common.exception.BusinessException;
 import com.texity.udgirfashion.common.exception.ErrorCode;
@@ -81,7 +81,7 @@ public class ProductService {
         p.setSlug(uniqueSlug(merchantId, req.title()));
         p.setStatus(ProductStatus.DRAFT);
         products.saveAndFlush(p);
-        extraCategories.replace(p.getId(), extra, user.userId());
+        extraCategories.replace(p.getId(), extra);
         audit.record(p.getId(), EntityType.PRODUCT, p.getId(), ChangeType.CREATE, null, snapshot(p), user);
         return reload(p.getId());
     }
@@ -115,7 +115,7 @@ public class ProductService {
             PublishChecks.throwIfAny(PublishChecks.productLevel(p, ctx));
         }
         products.saveAndFlush(p);
-        extraCategories.replace(productId, extra, user.userId());
+        extraCategories.replace(productId, extra);
         audit.record(productId, EntityType.PRODUCT, productId, ChangeType.UPDATE, before, snapshot(p), user);
         return reload(productId);
     }
@@ -230,7 +230,7 @@ public class ProductService {
         return s == null || s.isBlank() ? null : s.trim();
     }
 
-    /** Native SQL changed listing fields, so drop cached entities before building the response. */
+    /** Update queries changed listing fields directly, so drop cached entities before building the response. */
     private MerchantProductView reload(long productId) {
         em.flush();
         em.clear();

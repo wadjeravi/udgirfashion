@@ -1,14 +1,18 @@
 package com.texity.udgirfashion.inventory.service;
 
+import com.texity.udgirfashion.catalog.repository.ProductVariantRepository;
 import com.texity.udgirfashion.catalog.service.ListingRefresher;
 import com.texity.udgirfashion.common.api.ErrorDetail;
 import com.texity.udgirfashion.common.exception.BusinessException;
 import com.texity.udgirfashion.common.exception.ErrorCode;
-import org.springframework.jdbc.core.simple.JdbcClient;
+import com.texity.udgirfashion.inventory.entity.ReservationStatus;
+import com.texity.udgirfashion.inventory.entity.StockReservation;
+import com.texity.udgirfashion.inventory.repository.StockReservationRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -22,14 +26,13 @@ import java.util.TreeMap;
 @Service
 public class InventoryService {
 
-    private record Line(long variantId, int qty) {
-    }
-
-    private final JdbcClient jdbc;
+    private final ProductVariantRepository variants;
+    private final StockReservationRepository reservations;
     private final ListingRefresher listings;
 
-    public InventoryService(JdbcClient jdbc, ListingRefresher listings) {
-        this.jdbc = jdbc;
+    public InventoryService(ProductVariantRepository variants, StockReservationRepository reservations, ListingRefresher listings) {
+        this.variants = variants;
+        this.reservations = reservations;
         this.listings = listings;
     }
 
@@ -39,15 +42,8 @@ public class InventoryService {
      */
     @Transactional
     public int setStock(long variantId, int newStock, long actorId) {
-        Integer before = jdbc.sql("SELECT stock_qty FROM product_variant WHERE id = :id")
-                .param("id", variantId).query(Integer.class).optional()
-                .orElseThrow(() -> BusinessException.notFound("Variant"));
-        int updated = jdbc.sql("""
-                UPDATE product_variant
-                   SET stock_qty = :qty, version = version + 1, updated_at = now(), updated_by = :actor
-                 WHERE id = :id AND reserved_qty <= :qty
-                """).param("qty", newStock).param("actor", actorId).param("id", variantId).update();
-        if (updated == 0) {
+        int before = variants.findStockQty(variantId).orElseThrow(() -> BusinessException.notFound("Variant"));
+        if (variants.setStock(variantId, newStock, actorId) == 0) {
             throw new BusinessException(ErrorCode.STOCK_BELOW_RESERVED);
         }
         listings.refreshForVariants(List.of(variantId));
@@ -62,24 +58,22 @@ public class InventoryService {
     @Transactional
     public void reserve(long orderId, Map<Long, Integer> qtyByVariant, Duration holdFor) {
         TreeMap<Long, Integer> sorted = new TreeMap<>(qtyByVariant);
+        Instant expiresAt = Instant.now().plus(holdFor);
         for (var e : sorted.entrySet()) {
             if (e.getValue() == null || e.getValue() <= 0) {
                 throw BusinessException.invalid("qty", "INVALID_VALUE", "Quantity must be at least 1");
             }
-            int updated = jdbc.sql("""
-                    UPDATE product_variant
-                       SET reserved_qty = reserved_qty + :qty, version = version + 1, updated_at = now()
-                     WHERE id = :id AND is_active AND stock_qty - reserved_qty >= :qty
-                    """).param("qty", e.getValue()).param("id", e.getKey()).update();
-            if (updated == 0) {
+            if (variants.hold(e.getKey(), e.getValue()) == 0) {
                 throw new BusinessException(ErrorCode.OUT_OF_STOCK, null,
                         List.of(ErrorDetail.of("variantId", "OUT_OF_STOCK", "Variant " + e.getKey() + " doesn't have enough stock")));
             }
-            jdbc.sql("""
-                    INSERT INTO stock_reservation (order_id, variant_id, qty, status, expires_at)
-                    VALUES (:order, :variant, :qty, 'ACTIVE', now() + make_interval(secs => :secs))
-                    """).param("order", orderId).param("variant", e.getKey()).param("qty", e.getValue())
-                    .param("secs", holdFor.toSeconds()).update();
+            StockReservation hold = new StockReservation();
+            hold.setOrderId(orderId);
+            hold.setVariantId(e.getKey());
+            hold.setQty(e.getValue());
+            hold.setStatus(ReservationStatus.ACTIVE);
+            hold.setExpiresAt(expiresAt);
+            reservations.save(hold);
         }
         listings.refreshForVariants(sorted.keySet());
     }
@@ -91,20 +85,19 @@ public class InventoryService {
      */
     @Transactional
     public int consume(long orderId) {
-        return finish(orderId, "CONSUMED", "stock_qty = stock_qty - :qty, reserved_qty = reserved_qty - :qty");
+        return finish(orderId, ReservationStatus.CONSUMED);
     }
 
     /** Hold expired or the unpaid order was cancelled: stock becomes available again. Safe to call twice. */
     @Transactional
     public int release(long orderId) {
-        return finish(orderId, "RELEASED", "reserved_qty = reserved_qty - :qty");
+        return finish(orderId, ReservationStatus.RELEASED);
     }
 
     /** Releases every hold past its expiry. Returns the orders that lost their hold, for the expiry job to cancel. */
     @Transactional
     public List<Long> releaseExpired() {
-        List<Long> orders = jdbc.sql("SELECT DISTINCT order_id FROM stock_reservation WHERE status = 'ACTIVE' AND expires_at < now() ORDER BY order_id")
-                .query(Long.class).list();
+        List<Long> orders = reservations.findOrderIdsWithExpiredHolds(Instant.now());
         List<Long> released = new ArrayList<>();
         for (Long orderId : orders) {
             if (release(orderId) > 0) {
@@ -120,33 +113,27 @@ public class InventoryService {
         if (qty <= 0) {
             throw BusinessException.invalid("qty", "INVALID_VALUE", "Quantity must be at least 1");
         }
-        int updated = jdbc.sql("""
-                UPDATE product_variant SET stock_qty = stock_qty + :qty, version = version + 1, updated_at = now(), updated_by = :actor
-                 WHERE id = :id
-                """).param("qty", qty).param("actor", actorId).param("id", variantId).update();
-        if (updated == 0) {
+        if (variants.addStock(variantId, qty, actorId) == 0) {
             throw BusinessException.notFound("Variant");
         }
         listings.refreshForVariants(List.of(variantId));
     }
 
     /**
-     * Flips the order's ACTIVE holds to the final status in one statement (so a racing consume and release
-     * can't both win), then adjusts each variant in ascending id order.
+     * Locks the order's ACTIVE holds (so a racing consume and release can't both win), gives them their final
+     * status, then adjusts each variant in ascending id order.
      */
-    private int finish(long orderId, String status, String variantChange) {
-        List<Line> lines = jdbc.sql("""
-                UPDATE stock_reservation SET status = :status, updated_at = now()
-                 WHERE order_id = :order AND status = 'ACTIVE'
-                RETURNING variant_id, qty
-                """).param("status", status).param("order", orderId)
-                .query((rs, n) -> new Line(rs.getLong("variant_id"), rs.getInt("qty"))).list();
-        List<Line> sorted = lines.stream().sorted((a, b) -> Long.compare(a.variantId(), b.variantId())).toList();
-        for (Line line : sorted) {
-            jdbc.sql("UPDATE product_variant SET " + variantChange + ", version = version + 1, updated_at = now() WHERE id = :id")
-                    .param("qty", line.qty()).param("id", line.variantId()).update();
+    private int finish(long orderId, ReservationStatus status) {
+        List<StockReservation> holds = reservations.lockActiveByOrderId(orderId);
+        for (StockReservation hold : holds) {
+            hold.setStatus(status);
+            if (status == ReservationStatus.CONSUMED) {
+                variants.sellHeld(hold.getVariantId(), hold.getQty());
+            } else {
+                variants.releaseHeld(hold.getVariantId(), hold.getQty());
+            }
         }
-        listings.refreshForVariants(sorted.stream().map(Line::variantId).toList());
-        return sorted.size();
+        listings.refreshForVariants(holds.stream().map(StockReservation::getVariantId).toList());
+        return holds.size();
     }
 }

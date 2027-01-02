@@ -1,7 +1,8 @@
 package com.texity.udgirfashion.support;
 
 import com.jayway.jsonpath.JsonPath;
-import com.texity.udgirfashion.auth.service.JwtService;
+import com.texity.udgirfashion.common.security.CurrentUser;
+import com.texity.udgirfashion.user.repository.AppUserRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -12,6 +13,8 @@ import org.springframework.context.annotation.Import;
 import org.springframework.context.annotation.Primary;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -19,6 +22,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import tools.jackson.databind.ObjectMapper;
 
 import java.nio.charset.StandardCharsets;
@@ -26,6 +30,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -70,10 +75,12 @@ public abstract class IntegrationTest {
     @Autowired
     protected ObjectMapper json;
     @Autowired
-    protected JwtService jwt;
-    @Autowired
     protected FakeImageKit imageKit;
 
+    @Autowired
+    protected AppUserRepository users;
+
+    /** User ids to call the APIs as. */
     protected String admin, merchantA, merchantB, merchantC, customer;
 
     @BeforeEach
@@ -110,18 +117,25 @@ public abstract class IntegrationTest {
                   (200, 'skin_type', 'Skin type', false, false, NULL, 2)
                 """).update();
         imageKit.clear();
-        admin = jwt.issue(ADMIN, "ADMIN", null);
-        merchantA = jwt.issue(USER_A, "MERCHANT", MERCHANT_A);
-        merchantB = jwt.issue(USER_B, "MERCHANT", MERCHANT_B);
-        merchantC = jwt.issue(USER_C, "MERCHANT", MERCHANT_C);
-        customer = jwt.issue(CUSTOMER, "CUSTOMER", null);
+        admin = Long.toString(ADMIN);
+        merchantA = Long.toString(USER_A);
+        merchantB = Long.toString(USER_B);
+        merchantC = Long.toString(USER_C);
+        customer = Long.toString(CUSTOMER);
     }
 
     // ---------- request helpers ----------
 
-    protected ResultActions call(MockHttpServletRequestBuilder req, String token, Object body) throws Exception {
-        if (token != null) {
-            req.header("Authorization", "Bearer " + token);
+    /** Makes the request as this user, without any login. */
+    protected RequestPostProcessor as(String userId) {
+        CurrentUser user = users.findCurrentUser(Long.valueOf(userId)).orElseThrow();
+        return authentication(UsernamePasswordAuthenticationToken.authenticated(
+                user, null, List.of(new SimpleGrantedAuthority("ROLE_" + user.role()))));
+    }
+
+    protected ResultActions call(MockHttpServletRequestBuilder req, String userId, Object body) throws Exception {
+        if (userId != null) {
+            req.with(as(userId));
         }
         if (body != null) {
             req.contentType(MediaType.APPLICATION_JSON).content(body instanceof String s ? s : json.writeValueAsString(body));
@@ -129,20 +143,20 @@ public abstract class IntegrationTest {
         return mvc.perform(req);
     }
 
-    protected ResultActions doGet(String url, String token) throws Exception {
-        return call(get(url), token, null);
+    protected ResultActions doGet(String url, String userId) throws Exception {
+        return call(get(url), userId, null);
     }
 
-    protected ResultActions doPost(String url, String token, Object body) throws Exception {
-        return call(post(url), token, body);
+    protected ResultActions doPost(String url, String userId, Object body) throws Exception {
+        return call(post(url), userId, body);
     }
 
-    protected ResultActions doPut(String url, String token, Object body) throws Exception {
-        return call(put(url), token, body);
+    protected ResultActions doPut(String url, String userId, Object body) throws Exception {
+        return call(put(url), userId, body);
     }
 
-    protected ResultActions doDelete(String url, String token) throws Exception {
-        return call(delete(url), token, null);
+    protected ResultActions doDelete(String url, String userId) throws Exception {
+        return call(delete(url), userId, null);
     }
 
     protected static <T> T read(ResultActions result, String path) throws Exception {
@@ -184,18 +198,18 @@ public abstract class IntegrationTest {
         return m;
     }
 
-    protected long createProduct(String token, Map<String, Object> body) throws Exception {
-        return ((Number) read(doPost("/api/merchants/me/products", token, body), "$.data.id")).longValue();
+    protected long createProduct(String userId, Map<String, Object> body) throws Exception {
+        return ((Number) read(doPost("/api/merchants/me/products", userId, body), "$.data.id")).longValue();
     }
 
-    protected void addVariants(String token, long productId, List<Map<String, Object>> variants) throws Exception {
-        doPost("/api/merchants/me/products/" + productId + "/variants", token, Map.of("variants", variants))
+    protected void addVariants(String userId, long productId, List<Map<String, Object>> variants) throws Exception {
+        doPost("/api/merchants/me/products/" + productId + "/variants", userId, Map.of("variants", variants))
                 .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isCreated());
     }
 
-    protected void addImage(String token, long merchantId, long productId, String fileId) throws Exception {
+    protected void addImage(String userId, long merchantId, long productId, String fileId) throws Exception {
         imageKit.upload(fileId, "/products/" + merchantId + "/" + fileId + ".jpg", 200_000, "image/jpeg");
-        doPost("/api/merchants/me/products/" + productId + "/images", token, Map.of("fileId", fileId))
+        doPost("/api/merchants/me/products/" + productId + "/images", userId, Map.of("fileId", fileId))
                 .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isCreated());
     }
 

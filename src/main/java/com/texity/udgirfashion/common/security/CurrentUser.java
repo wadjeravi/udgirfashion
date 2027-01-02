@@ -1,6 +1,6 @@
 package com.texity.udgirfashion.common.security;
 
-/** Who is calling, taken from the JWT: sub = user id, role, and merchantId for merchant users. */
+/** Who is calling. merchantId is null for users without a store. */
 public record CurrentUser(long userId, String role, Long merchantId) {
 
     public boolean isAdmin() {

@@ -216,6 +216,6 @@ class InventoryApiIT extends IntegrationTest {
 
     private org.springframework.test.web.servlet.ResultActions uploadCsv(String content) throws Exception {
         MockMultipartFile file = new MockMultipartFile("file", "stock.csv", "text/csv", content.getBytes(StandardCharsets.UTF_8));
-        return mvc.perform(multipart(BULK + "/csv").file(file).header("Authorization", "Bearer " + merchantA));
+        return mvc.perform(multipart(BULK + "/csv").file(file).with(as(merchantA)));
     }
 }

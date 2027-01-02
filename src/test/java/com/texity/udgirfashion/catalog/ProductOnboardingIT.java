@@ -58,11 +58,10 @@ class ProductOnboardingIT extends IntegrationTest {
         }
 
         @Test
-        @DisplayName("PO-04 no token or a bad token gets 401 UNAUTHORIZED")
+        @DisplayName("PO-04 not logged in gets 401 UNAUTHORIZED")
         void po04() throws Exception {
             doPost(PRODUCTS, null, kurta()).andExpect(status().isUnauthorized())
                     .andExpect(jsonPath("$.error.code").value("UNAUTHORIZED"));
-            doPost(PRODUCTS, "not-a-real-token", kurta()).andExpect(status().isUnauthorized());
         }
 
         @Test
@@ -600,6 +599,60 @@ class ProductOnboardingIT extends IntegrationTest {
     @Nested
     @DisplayName("Customer feed")
     class Feed {
+
+        @Test
+        @DisplayName("Search matches word forms and any word order, and treats % and _ as plain text")
+        void search() throws Exception {
+            publishedKurta();
+            for (String q : List.of("kurtas", "kurta red", "otto", "udgir weaves")) {
+                mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/api/products").param("q", q))
+                        .andExpect(jsonPath("$.meta.total").value(1));
+            }
+            for (String q : List.of("%", "_", "!", "saree")) {
+                mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/api/products").param("q", q))
+                        .andExpect(jsonPath("$.meta.total").value(0));
+            }
+        }
+
+        @Test
+        @DisplayName("Every sort works, filters combine, and paging keeps the total")
+        void sortsFiltersAndPages() throws Exception {
+            publishedKurta();
+            for (String sort : List.of("NEWEST", "PRICE_ASC", "PRICE_DESC", "POPULAR", "RATING")) {
+                doGet("/api/products?sort=" + sort, null).andExpect(status().isOk()).andExpect(jsonPath("$.data", hasSize(1)));
+            }
+            doGet("/api/products?brand=UDGIR weaves&minPrice=700&maxPrice=800&inStock=true&categoryId=" + KURTAS, null)
+                    .andExpect(jsonPath("$.meta.total").value(1));
+            doGet("/api/products?brand=Other", null).andExpect(jsonPath("$.meta.total").value(0));
+            doGet("/api/products?page=3&size=1", null).andExpect(jsonPath("$.data", hasSize(0)))
+                    .andExpect(jsonPath("$.meta.total").value(1));
+            doGet("/api/products?page=2147483647", null).andExpect(status().isBadRequest());
+        }
+
+        @Test
+        @DisplayName("The merchant list filters by status and text, with variant count and total stock")
+        void merchantList() throws Exception {
+            publishedKurta();
+            createProduct(merchantA, lipstick());
+            doGet("/api/merchants/me/products", merchantA).andExpect(jsonPath("$.meta.total").value(2));
+            doGet("/api/merchants/me/products?status=active&q=kurta", merchantA).andExpect(jsonPath("$.meta.total").value(1))
+                    .andExpect(jsonPath("$.data[0].variantCount").value(2)).andExpect(jsonPath("$.data[0].totalStock").value(15));
+            doGet("/api/merchants/me/products?status=DRAFT", merchantA).andExpect(jsonPath("$.data[0].totalStock").value(0));
+            doGet("/api/merchants/me/products", merchantB).andExpect(jsonPath("$.meta.total").value(0));
+        }
+
+        @Test
+        @DisplayName("Extra categories can be added, kept and removed")
+        void extraCategories() throws Exception {
+            long id = createProduct(merchantA, kurta());
+            for (List<Long> wanted : List.of(List.of(BEAUTY, LIPSTICK), List.of(LIPSTICK), List.<Long>of())) {
+                Map<String, Object> body = kurta();
+                body.put("version", ((Number) read(doGet(product(id), merchantA), "$.data.version")).longValue());
+                body.put("extraCategoryIds", wanted);
+                doPut(product(id), merchantA, body).andExpect(status().isOk())
+                        .andExpect(jsonPath("$.data.extraCategoryIds", hasSize(wanted.size())));
+            }
+        }
 
         @Test
         @DisplayName("Parent category, extra category, search and price filters find the product")

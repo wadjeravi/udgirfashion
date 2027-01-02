@@ -1,46 +1,38 @@
 package com.texity.udgirfashion.catalog.service;
 
+import com.texity.udgirfashion.catalog.entity.ProductAudit;
+import com.texity.udgirfashion.catalog.entity.ProductAudit.ChangeType;
+import com.texity.udgirfashion.catalog.entity.ProductAudit.EntityType;
+import com.texity.udgirfashion.catalog.repository.ProductAuditRepository;
 import com.texity.udgirfashion.common.security.CurrentUser;
-import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import tools.jackson.databind.ObjectMapper;
 
+import java.util.LinkedHashMap;
 import java.util.Map;
 
 /** Writes product_audit rows: who changed what, with the old and new values. */
 @Service
 public class ProductAuditService {
 
-    public enum EntityType { PRODUCT, VARIANT }
+    private final ProductAuditRepository audits;
 
-    public enum ChangeType { CREATE, UPDATE, STATUS, BLOCK, UNBLOCK, STOCK }
-
-    private final JdbcClient jdbc;
-    private final ObjectMapper json;
-
-    public ProductAuditService(JdbcClient jdbc, ObjectMapper json) {
-        this.jdbc = jdbc;
-        this.json = json;
+    public ProductAuditService(ProductAuditRepository audits) {
+        this.audits = audits;
     }
 
     @Transactional
     public void record(long productId, EntityType type, long entityId, ChangeType change,
                        Map<String, ?> oldValues, Map<String, ?> newValues, CurrentUser actor) {
-        jdbc.sql("""
-                INSERT INTO product_audit (entity_type, entity_id, product_id, changed_by, actor_role, change_type,
-                                           old_values, new_values, created_by, updated_by)
-                VALUES (:type, :entityId, :productId, :actor, :role, :change,
-                        CAST(:old AS jsonb), CAST(:new AS jsonb), :actor, :actor)
-                """)
-                .param("type", type.name())
-                .param("entityId", entityId)
-                .param("productId", productId)
-                .param("actor", actor.userId())
-                .param("role", actor.role())
-                .param("change", change.name())
-                .param("old", oldValues == null ? null : json.writeValueAsString(oldValues))
-                .param("new", newValues == null ? null : json.writeValueAsString(newValues))
-                .update();
+        ProductAudit a = new ProductAudit();
+        a.setProductId(productId);
+        a.setEntityType(type);
+        a.setEntityId(entityId);
+        a.setChangeType(change);
+        a.setOldValues(oldValues == null ? null : new LinkedHashMap<>(oldValues));
+        a.setNewValues(newValues == null ? null : new LinkedHashMap<>(newValues));
+        a.setChangedBy(actor.userId());
+        a.setActorRole(actor.role());
+        audits.save(a);
     }
 }

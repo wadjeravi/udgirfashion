@@ -24,13 +24,11 @@ spring:
 imagekit:
   root-folder: /dev
 
+# No login yet: local calls run as these users from dev/dev-seed.sql.
 app:
-  jwt:
-    # Local-only default. Real environments must set JWT_SECRET.
-    secret: ${JWT_SECRET:local-dev-secret-change-me-0123456789abcdef}
-  # Turns on POST /api/dev/token for testing before OTP login exists. Never enable outside local.
-  dev-tools:
-    enabled: true
+  local-user:
+    merchant-user-id: 9002
+    admin-user-id: 9001
 
 logging:
   level:

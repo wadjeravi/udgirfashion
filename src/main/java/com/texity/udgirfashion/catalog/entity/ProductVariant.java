@@ -18,7 +18,7 @@ import java.math.BigDecimal;
 import java.util.Map;
 
 /**
- * stock_qty and reserved_qty are written once on insert, then only by InventoryService with atomic SQL
+ * stock_qty and reserved_qty are written once on insert, then only by InventoryService with atomic update queries
  * (design doc LLD §5). Saving this entity never touches them.
  */
 @Getter
